@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useSharedValue } from "react-native-reanimated";
 import type { ActiveGesture } from "../../../types/gesture.types";
 import { useBuilderStore } from "../../builder";
+import { getInitialSettledProgress } from "../helpers/initial-settled-progress";
 import type {
 	MotionAnimationValues,
 	MotionGestureValues,
@@ -16,23 +17,14 @@ function useInitialProgress(): number {
 	);
 	const snapPoints = useBuilderStore((store) => store.options.snapPoints);
 	const initialSnapIndex = useBuilderStore(
-		(store) => store.options.initialSnapIndex ?? 0,
+		(store) => store.options.initialSnapIndex,
 	);
 
 	if (!isFirstKey || animateOnInitialMount) {
 		return 0;
 	}
 
-	if (!snapPoints?.length) {
-		return 1;
-	}
-
-	const clampedIndex = Math.min(
-		Math.max(0, initialSnapIndex),
-		snapPoints.length - 1,
-	);
-	const snapPoint = snapPoints[clampedIndex];
-	return typeof snapPoint === "number" ? snapPoint : 0;
+	return getInitialSettledProgress({ snapPoints, initialSnapIndex });
 }
 
 function useAnimationValues(): MotionAnimationValues {

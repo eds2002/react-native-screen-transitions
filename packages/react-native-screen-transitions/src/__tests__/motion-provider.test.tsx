@@ -326,61 +326,47 @@ it("initializes the first screen at settled progress 1 by default", () => {
 	expect(local.state.visualProgress.get()).toBe(1);
 });
 
-it("initializes the first screen at its clamped initial snap point", () => {
-	isFirstKey = true;
-	options = {
-		...options,
+it.each([
+	{
+		label: "uses the configured initialSnapIndex",
 		snapPoints: [0.4, 0.8],
 		initialSnapIndex: 1,
-	};
-	act(() => {
-		renderer = create(tree());
-	});
-	expect(local.state.transitionProgress.get()).toBe(0.8);
-	expect(local.state.visualProgress.get()).toBe(0.8);
-
-	act(() => {
-		renderer!.unmount();
-	});
-	options = {
-		...options,
+		expected: 0.8,
+	},
+	{
+		label: "clamps initialSnapIndex above the last snap point",
 		snapPoints: [0.4, 0.8],
 		initialSnapIndex: 5,
-	};
-	act(() => {
-		renderer = create(tree());
-	});
-	expect(local.state.transitionProgress.get()).toBe(0.8);
-	expect(local.state.visualProgress.get()).toBe(0.8);
-
-	act(() => {
-		renderer!.unmount();
-	});
-	options = {
-		...options,
+		expected: 0.8,
+	},
+	{
+		label: "clamps negative initialSnapIndex to the first snap point",
 		snapPoints: [0.4, 0.8],
 		initialSnapIndex: -2,
-	};
-	act(() => {
-		renderer = create(tree());
-	});
-	expect(local.state.transitionProgress.get()).toBe(0.4);
-	expect(local.state.visualProgress.get()).toBe(0.4);
-
-	act(() => {
-		renderer!.unmount();
-	});
-	options = {
-		...options,
+		expected: 0.4,
+	},
+	{
+		label: "starts at 0 when the initial snap point is auto",
 		snapPoints: ["auto", 1],
 		initialSnapIndex: 0,
-	};
-	act(() => {
-		renderer = create(tree());
-	});
-	expect(local.state.transitionProgress.get()).toBe(0);
-	expect(local.state.visualProgress.get()).toBe(0);
-});
+		expected: 0,
+	},
+])(
+	"initializes the first screen snap point ($label)",
+	({ snapPoints, initialSnapIndex, expected }) => {
+		isFirstKey = true;
+		options = {
+			...options,
+			snapPoints,
+			initialSnapIndex,
+		};
+		act(() => {
+			renderer = create(tree());
+		});
+		expect(local.state.transitionProgress.get()).toBe(expected);
+		expect(local.state.visualProgress.get()).toBe(expected);
+	},
+);
 
 it("keeps initial progress at 0 on the first screen when experimental_animateOnInitialMount is enabled", () => {
 	isFirstKey = true;
