@@ -6,7 +6,7 @@ import { Overlay } from "../../components/overlay";
 import { ScreenLayers } from "../../components/screen-layers";
 import { useNavigationHelpers } from "../../navigators/blank-stack/hooks/use-navigation-helpers";
 import { BlankStackStoreProvider } from "../../navigators/blank-stack/state/blank-stack.provider";
-import { BuilderProvider } from "../../providers/builder";
+import { BuilderProvider, useBuilderStore } from "../../providers/builder";
 import { MotionProvider } from "../../providers/motion";
 import { OrchestratorProvider } from "../../providers/orchestrator";
 import type { BaseStackDescriptor, BaseStackRoute } from "../../types";
@@ -185,8 +185,15 @@ const NativeSceneMotion = memo(function NativeSceneMotion({
 	children: ReactNode;
 }) {
 	const { requestDismiss } = useNavigationHelpers();
+	const nativePresentation = useBuilderStore(
+		(store) =>
+			(store.options as AdapterDescriptorOptions).enableTransitions !== true,
+	);
 	return (
-		<MotionProvider onDismissRequest={requestDismiss}>
+		<MotionProvider
+			onDismissRequest={requestDismiss}
+			nativePresentation={nativePresentation}
+		>
 			<OrchestratorProvider>
 				<ScreenLayers onDismissRequest={requestDismiss}>
 					{children}

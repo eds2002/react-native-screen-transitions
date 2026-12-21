@@ -12,6 +12,8 @@ import { useScreenOptions } from "./options/use-screen-options";
 export type MotionProviderProps = {
 	children: ReactNode;
 	onDismissRequest?: () => void;
+	/** True when the native navigator presents this screen (no custom transition). */
+	nativePresentation?: boolean;
 };
 
 export type MotionState = {
@@ -30,7 +32,7 @@ export const {
 } = createProvider("Motion", { global: true })<
 	MotionProviderProps,
 	MotionState
->(({ onDismissRequest, children }) => {
+>(({ onDismissRequest, nativePresentation, children }) => {
 	const screenKey = useBuilderStore(
 		(store) => store.derivations.currentScreenKey,
 	);
@@ -45,7 +47,11 @@ export const {
 	const state = useMotionAnimationPipeline(values);
 
 	const { animatedStyle, animatedProps, isScreenReady } =
-		useMaybeBlockVisibility({ motion: values, ancestorIsScreenReady });
+		useMaybeBlockVisibility({
+			motion: values,
+			ancestorIsScreenReady,
+			nativePresentation,
+		});
 
 	const value = useMemo(
 		() => ({ options, gestures, state, isScreenReady }),
