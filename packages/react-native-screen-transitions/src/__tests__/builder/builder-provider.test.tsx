@@ -403,6 +403,7 @@ describe("Builder and Motion composition", () => {
 			);
 		});
 		const state = local.state;
+		state.transitionProgress.set(0.25);
 		state.resolvedAutoSnapPoint.set(0.6);
 		const originalRaf = globalThis.requestAnimationFrame;
 		globalThis.requestAnimationFrame = (callback) => {
