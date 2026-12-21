@@ -22,6 +22,8 @@ type InitialDestinationStyleGateState = {
 	shouldPrepareStyles: boolean;
 	isScreenReady: boolean;
 	stylesReady: boolean;
+	/** Whether this destination pair has shared-element boundary links requiring a pre-style measurement pass. */
+	hasBounds?: boolean;
 };
 
 type InitialDestinationStyleGateDecision = {
@@ -33,13 +35,15 @@ export const resolveInitialDestinationStyleGate = ({
 	shouldPrepareStyles,
 	isScreenReady,
 	stylesReady,
+	hasBounds = true,
 }: InitialDestinationStyleGateState): InitialDestinationStyleGateDecision => {
 	"worklet";
+	const requiresInitialStyleGate = shouldPrepareStyles && hasBounds;
 
 	return {
 		shouldMarkStylesReady:
-			shouldPrepareStyles && !isScreenReady && !stylesReady,
-		shouldWithholdStyles: shouldPrepareStyles && !stylesReady,
+			requiresInitialStyleGate && !isScreenReady && !stylesReady,
+		shouldWithholdStyles: requiresInitialStyleGate && !stylesReady,
 	};
 };
 

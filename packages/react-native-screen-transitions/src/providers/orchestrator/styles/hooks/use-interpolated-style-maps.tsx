@@ -4,6 +4,8 @@ import {
 	useSharedValue,
 } from "react-native-reanimated";
 import { NO_STYLES } from "../../../../constants";
+import { hasAnyKeys } from "../../../../stores/bounds/helpers/keys";
+import { pairs } from "../../../../stores/bounds/internals/state";
 import type {
 	NormalizedTransitionInterpolatedStyle,
 	ScreenStyleInterpolator,
@@ -36,6 +38,34 @@ import {
 import { stripInterpolatorOptions } from "../helpers/strip-interpolator-options";
 
 const NO_STYLE_LAYERS: LocalStyleLayers = [];
+
+const hasDestinationBoundaryLinks = (
+	pairKey: string | undefined,
+	stylesMap: NormalizedTransitionInterpolatedStyle | undefined,
+): boolean => {
+	"worklet";
+
+	if (pairKey) {
+		const pair = pairs.get()[pairKey];
+		if (
+			pair &&
+			(hasAnyKeys(pair.links) ||
+				(!!pair.sourceRequests && hasAnyKeys(pair.sourceRequests)))
+		) {
+			return true;
+		}
+	}
+
+	if (stylesMap) {
+		for (const key in stylesMap) {
+			if (stylesMap[key]?.boundsLocalTransform?.length) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+};
 
 type InterpolatorResult = {
 	stylesMap: NormalizedTransitionInterpolatedStyle;
@@ -243,10 +273,17 @@ export const useInterpolatedStylesMap = ({
 			selectedFrame: currentSelectedFrame,
 		});
 
+		// Only withhold initial destination styles when shared-element boundary
+		// links need a pre-style measurement pass; otherwise commit frame-0
+		// transition transforms (e.g. translateX: width) immediately.
 		const initialDestinationStyleGate = resolveInitialDestinationStyleGate({
 			shouldPrepareStyles: shouldPrepareInitialDestinationStyles,
 			isScreenReady: isScreenReady.get(),
 			stylesReady: !!initialDestinationStylesReady.get(),
+			hasBounds: hasDestinationBoundaryLinks(
+				destinationPairKey,
+				currentResult?.stylesMap,
+			),
 		});
 
 		if (initialDestinationStyleGate.shouldWithholdStyles) {

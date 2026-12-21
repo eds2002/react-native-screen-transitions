@@ -106,6 +106,70 @@ describe("resolveInitialDestinationStyleGate", () => {
 			shouldWithholdStyles: false,
 		});
 	});
+
+	it("withholds initial styles when shared-element bounds are explicitly present", () => {
+		expect(
+			resolveInitialDestinationStyleGate({
+				shouldPrepareStyles: true,
+				isScreenReady: true,
+				stylesReady: false,
+				hasBounds: true,
+			}),
+		).toEqual({
+			shouldMarkStylesReady: false,
+			shouldWithholdStyles: true,
+		});
+
+		expect(
+			resolveInitialDestinationStyleGate({
+				shouldPrepareStyles: true,
+				isScreenReady: false,
+				stylesReady: false,
+				hasBounds: true,
+			}),
+		).toEqual({
+			shouldMarkStylesReady: true,
+			shouldWithholdStyles: true,
+		});
+
+		expect(
+			resolveInitialDestinationStyleGate({
+				shouldPrepareStyles: true,
+				isScreenReady: false,
+				stylesReady: true,
+				hasBounds: true,
+			}),
+		).toEqual({
+			shouldMarkStylesReady: false,
+			shouldWithholdStyles: false,
+		});
+	});
+
+	it("skips withholding initial styles when no shared-element bounds exist", () => {
+		expect(
+			resolveInitialDestinationStyleGate({
+				shouldPrepareStyles: true,
+				isScreenReady: true,
+				stylesReady: false,
+				hasBounds: false,
+			}),
+		).toEqual({
+			shouldMarkStylesReady: false,
+			shouldWithholdStyles: false,
+		});
+
+		expect(
+			resolveInitialDestinationStyleGate({
+				shouldPrepareStyles: true,
+				isScreenReady: false,
+				stylesReady: false,
+				hasBounds: false,
+			}),
+		).toEqual({
+			shouldMarkStylesReady: false,
+			shouldWithholdStyles: false,
+		});
+	});
 });
 
 // From #161 (Vlad Petrenko).
