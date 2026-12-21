@@ -44,7 +44,8 @@ const key = "motion-provider-test";
 let route: { key: string; name: string; params?: { id: string } } = { key, name: key };
 const routes = [{ key: "previous", name: "previous" }, route];
 const navigation = { getState: () => ({ routes }) };
-let options = {
+let isFirstKey = false;
+let options: Record<string, any> = {
 	gestureEnabled: true,
 	gestureDirection: "horizontal" as const,
 	gestureSensitivity: 1,
@@ -60,7 +61,7 @@ await mockModule("../providers/builder", () => ({
 	useBuilderStore: (selector: (store: any) => unknown) =>
 		selector({
 			options,
-			derivations: { currentScreenKey: key, isFirstKey: false },
+			derivations: { currentScreenKey: key, isFirstKey },
 			descriptors: { current: { route, navigation, options } },
 		}),
 }));
@@ -107,9 +108,10 @@ function tree(mode: "visible" | "hidden" = "visible") {
 const originalRaf = globalThis.requestAnimationFrame;
 beforeEach(() => {
 	route = { key, name: key };
+	isFirstKey = false;
 	globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 	options = {
-		...options,
+		gestureEnabled: true,
 		gestureSensitivity: 1,
 		gestureDirection: "horizontal",
 	};
@@ -314,3 +316,69 @@ it("derives local readiness before the Motion store is registered", () => {
   act(() => {renderer!.update(tree());});
   expect(hydrateTransitionState(readerA,dimensions).route.params).toEqual({id:"photo-c"});
  });
+
+it("initializes the first screen at settled progress 1 by default", () => {
+	isFirstKey = true;
+	act(() => {
+		renderer = create(tree());
+	});
+	expect(local.state.transitionProgress.get()).toBe(1);
+	expect(local.state.visualProgress.get()).toBe(1);
+});
+
+it.each([
+	{
+		label: "uses the configured initialSnapIndex",
+		snapPoints: [0.4, 0.8],
+		initialSnapIndex: 1,
+		expected: 0.8,
+	},
+	{
+		label: "clamps initialSnapIndex above the last snap point",
+		snapPoints: [0.4, 0.8],
+		initialSnapIndex: 5,
+		expected: 0.8,
+	},
+	{
+		label: "clamps negative initialSnapIndex to the first snap point",
+		snapPoints: [0.4, 0.8],
+		initialSnapIndex: -2,
+		expected: 0.4,
+	},
+	{
+		label: "starts at 0 when the initial snap point is auto",
+		snapPoints: ["auto", 1],
+		initialSnapIndex: 0,
+		expected: 0,
+	},
+])(
+	"initializes the first screen snap point ($label)",
+	({ snapPoints, initialSnapIndex, expected }) => {
+		isFirstKey = true;
+		options = {
+			...options,
+			snapPoints,
+			initialSnapIndex,
+		};
+		act(() => {
+			renderer = create(tree());
+		});
+		expect(local.state.transitionProgress.get()).toBe(expected);
+		expect(local.state.visualProgress.get()).toBe(expected);
+	},
+);
+
+it("keeps initial progress at 0 on the first screen when experimental_animateOnInitialMount is enabled", () => {
+	isFirstKey = true;
+	options = {
+		...options,
+		experimental_animateOnInitialMount: true,
+		snapPoints: [0.5, 1],
+		initialSnapIndex: 1,
+	};
+	act(() => {
+		renderer = create(tree());
+	});
+	expect(local.state.transitionProgress.get()).toBe(0);
+	expect(local.state.visualProgress.get()).toBe(0);
+});

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useSharedValue } from "react-native-reanimated";
 import type { ActiveGesture } from "../../../types/gesture.types";
+import { useBuilderStore } from "../../builder";
+import { getInitialSettledProgress } from "../helpers/initial-settled-progress";
 import type {
 	MotionAnimationValues,
 	MotionGestureValues,
@@ -8,10 +10,30 @@ import type {
 } from "../types";
 import { useTransitionValues } from "./use-transition-values";
 
+function useInitialProgress(): number {
+	const isFirstKey = useBuilderStore((store) => store.derivations.isFirstKey);
+	const animateOnInitialMount = useBuilderStore(
+		(store) => store.options.experimental_animateOnInitialMount,
+	);
+	const snapPoints = useBuilderStore((store) => store.options.snapPoints);
+	const initialSnapIndex = useBuilderStore(
+		(store) => store.options.initialSnapIndex,
+	);
+
+	if (!isFirstKey || animateOnInitialMount) {
+		return 0;
+	}
+
+	return getInitialSettledProgress({ snapPoints, initialSnapIndex });
+}
+
 function useAnimationValues(): MotionAnimationValues {
+	// Start the first screen at its settled progress so initial mounts never
+	// render off-screen before useOpenTransitionIntent's layout effect runs.
+	const initialProgress = useInitialProgress();
 	const values = {
-		transitionProgress: useSharedValue(0),
-		visualProgress: useSharedValue(0),
+		transitionProgress: useSharedValue(initialProgress),
+		visualProgress: useSharedValue(initialProgress),
 		willAnimate: useSharedValue(0),
 		closing: useSharedValue(0),
 		progressAnimating: useSharedValue(0),

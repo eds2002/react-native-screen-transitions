@@ -25,6 +25,7 @@ import {
 	toPlainRoute,
 	toPlainValue,
 } from "../../motion/animation/helpers/worklet";
+import { getInitialSettledProgress } from "../../motion/helpers/initial-settled-progress";
 import { updateDerivations } from "./derivations";
 import type { SelectedInterpolatorOptions } from "./selected-interpolator-options";
 import { readStackProgress, type StackProgressEntry } from "./stack-progress";
@@ -42,22 +43,6 @@ export interface ScreenAnimationPipeline {
 	nextInterpolator: ScreenStyleInterpolator | undefined;
 	currentInterpolator: ScreenStyleInterpolator | undefined;
 }
-
-const getInitialSettledProgress = (descriptor: BaseDescriptor) => {
-	const { snapPoints, initialSnapIndex = 0 } = descriptor.options;
-
-	if (!snapPoints?.length) {
-		return 1;
-	}
-
-	const clampedIndex = Math.min(
-		Math.max(0, initialSnapIndex),
-		snapPoints.length - 1,
-	);
-	const snapPoint = snapPoints[clampedIndex];
-
-	return typeof snapPoint === "number" ? snapPoint : 0;
-};
 
 const applyInitialProgress = ({
 	state,
@@ -148,7 +133,7 @@ const createInitialInterpolatorProps = ({
 		!!currentDescriptor.options.experimental_animateOnInitialMount;
 	const currentProgress =
 		hasIncomingNext || (!isFocusedEntering && !shouldAnimateInitialMount)
-			? getInitialSettledProgress(currentDescriptor)
+			? getInitialSettledProgress(currentDescriptor.options)
 			: 0;
 	const currentEntering =
 		isFocusedEntering || shouldAnimateInitialMount ? 1 : 0;
@@ -164,7 +149,7 @@ const createInitialInterpolatorProps = ({
 		? createInitialTransitionState({
 				descriptor: prevDescriptor,
 				dimensions,
-				progress: getInitialSettledProgress(prevDescriptor),
+				progress: getInitialSettledProgress(prevDescriptor.options),
 			})
 		: undefined;
 	const next = nextDescriptor
