@@ -312,5 +312,70 @@ it("derives local readiness before the Motion store is registered", () => {
   local.state.closing.set(1);
   route = {key:"another-route",name:key,params:{id:"photo-c"}};
   act(() => {renderer!.update(tree());});
-  expect(hydrateTransitionState(readerA,dimensions).route.params).toEqual({id:"photo-c"});
- });
+	expect(hydrateTransitionState(readerA, dimensions).route.params).toEqual({
+		id: "photo-c",
+	});
+});
+
+it("bypasses offscreen parking, touch blocking, and close-opacity hiding for native-presented routes", () => {
+	let captured: Motion | undefined;
+	function Capture() {
+		captured = useMotionStore();
+		return null;
+	}
+
+	act(() => {
+		renderer = create(
+			<MotionProvider nativePresentation>
+				<Capture />
+			</MotionProvider>,
+		);
+	});
+
+	const view = renderer!.root.findByType("AnimatedView" as any);
+	expect(captured!.isScreenReady.get()).toBe(true);
+	expect(view.props.style[1]).toEqual({
+		opacity: 1,
+		transform: [{ translateY: 0 }],
+	});
+	expect(view.props.animatedProps).toEqual({ pointerEvents: "box-none" });
+
+	// Lifecycle states that block/hide custom transitions must not hide or block
+	// a natively presented route.
+	captured!.state.entering.set(1);
+	captured!.state.pendingLifecycleStartBlockCount.set(1);
+	captured!.state.animationProgress.set(0);
+	act(() => {
+		renderer!.update(
+			<MotionProvider nativePresentation>
+				<Capture />
+			</MotionProvider>,
+		);
+	});
+
+	expect(captured!.isScreenReady.get()).toBe(true);
+	expect(view.props.style[1]).toEqual({
+		opacity: 1,
+		transform: [{ translateY: 0 }],
+	});
+	expect(view.props.animatedProps).toEqual({ pointerEvents: "box-none" });
+
+	captured!.state.entering.set(0);
+	captured!.state.pendingLifecycleStartBlockCount.set(0);
+	captured!.state.closing.set(1);
+	captured!.state.animationProgress.set(0);
+	act(() => {
+		renderer!.update(
+			<MotionProvider nativePresentation>
+				<Capture />
+			</MotionProvider>,
+		);
+	});
+
+	expect(captured!.isScreenReady.get()).toBe(true);
+	expect(view.props.style[1]).toEqual({
+		opacity: 1,
+		transform: [{ translateY: 0 }],
+	});
+	expect(view.props.animatedProps).toEqual({ pointerEvents: "box-none" });
+});

@@ -25,14 +25,19 @@ type Params = {
 	motion: MotionValues;
 	ancestorIsScreenReady: SharedValue<boolean> | null;
 	isFloatingOverlay?: boolean;
+	/** True when the native navigator presents this screen (no custom transition). */
+	nativePresentation?: boolean;
 };
 
 export const useMaybeBlockVisibility = ({
 	motion,
 	ancestorIsScreenReady,
 	isFloatingOverlay,
+	nativePresentation,
 }: Params) => {
 	const { height } = useWindowDimensions();
+	const shouldBypassVisibilityGate =
+		!!isFloatingOverlay || !!nativePresentation;
 	const {
 		animationProgress,
 		entering,
@@ -52,7 +57,7 @@ export const useMaybeBlockVisibility = ({
 	const hasVisibilityGateOpened = useSharedValue(false);
 	const localVisibilityBlocked = useSharedValue(
 		resolveInitialVisibilityBlocked({
-			isFloatingOverlay,
+			isFloatingOverlay: shouldBypassVisibilityGate,
 			isFirstKey,
 			animateOnInitialMount,
 		}),
@@ -68,7 +73,7 @@ export const useMaybeBlockVisibility = ({
 			"worklet";
 
 			return resolveScreenVisibilityGate({
-				isFloatingOverlay,
+				isFloatingOverlay: shouldBypassVisibilityGate,
 				hasVisibilityGateOpened: hasVisibilityGateOpened.get(),
 				pendingLifecycleStartBlockCount: pendingLifecycleStartBlockCount.get(),
 				pendingLifecycleRequestKind: pendingLifecycleRequestKind.get(),
@@ -89,6 +94,9 @@ export const useMaybeBlockVisibility = ({
 
 	const isScreenReady = useDerivedValue(() => {
 		"worklet";
+		if (nativePresentation) {
+			return ancestorIsScreenReady?.get() ?? true;
+		}
 		const isPendingOpen =
 			pendingLifecycleRequestKind.get() === LifecycleTransitionRequestKind.Open;
 
@@ -114,20 +122,25 @@ export const useMaybeBlockVisibility = ({
 
 	const animatedStyle = useAnimatedStyle(() => {
 		"worklet";
-		const offset = getVisibilityBlockOffset(height);
-		// Hide the outgoing screen after its visual close while React removes its
-		// host asynchronously.
-		const shouldHideClosedScreen = hasCloseTransitionFinished({
-			closing: closing.get(),
-			animationProgress: animationProgress.get(),
-		});
-		// Only the first unready ancestor applies the offset, including after close.
-		// Measurements can therefore use !isScreenReady to correct that one offset.
-		const appliesOffset =
-			!isScreenReady.get() && (ancestorIsScreenReady?.get() ?? true);
+		let opacity = 1;
+		let translateY = 0;
 
-		const opacity = shouldHideClosedScreen ? 0 : 1;
-		const translateY = appliesOffset ? offset : 0;
+		if (!nativePresentation) {
+			const offset = getVisibilityBlockOffset(height);
+			// Hide the outgoing screen after its visual close while React removes its
+			// host asynchronously.
+			const shouldHideClosedScreen = hasCloseTransitionFinished({
+				closing: closing.get(),
+				animationProgress: animationProgress.get(),
+			});
+			// Only the first unready ancestor applies the offset, including after close.
+			// Measurements can therefore use !isScreenReady to correct that one offset.
+			const appliesOffset =
+				!isScreenReady.get() && (ancestorIsScreenReady?.get() ?? true);
+
+			opacity = shouldHideClosedScreen ? 0 : 1;
+			translateY = appliesOffset ? offset : 0;
+		}
 
 		// Same object while unchanged: Reanimated only skips the native write
 		// when the style is shallow-equal, and a fresh transform array is not.
