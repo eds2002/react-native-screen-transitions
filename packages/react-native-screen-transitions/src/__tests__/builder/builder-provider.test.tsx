@@ -8,6 +8,7 @@ import {
 import { screenTopology } from "../../providers/builder/topology/helpers/create-screen-topology";
 import { snapDescriptorToIndex } from "../../controls/snap-to";
 import { Activity, useLayoutEffect } from "react";
+import { Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { LifecycleTransitionRequestKind } from "../../providers/motion/hooks/use-transition-values";
@@ -334,6 +335,85 @@ describe("Builder and Motion composition", () => {
 			transform: [{ translateY: 0 }],
 		});
 		expect(wrappers[1].props.animatedProps.pointerEvents).toBe("none");
+	});
+
+	it("hides only the first unready ancestor with opacity on Android and disables descendant touches", () => {
+		const originalOS = Platform.OS;
+		(Platform as { OS: string }).OS = "android";
+		try {
+			act(() => {
+				renderer = create(
+					<BuilderProvider routeKey="builder-parent">
+						<BlockParent />
+						<BuilderProvider routeKey="builder-child">
+							<LocalProbe />
+						</BuilderProvider>
+					</BuilderProvider>,
+				);
+			});
+
+			const wrappers = renderer!.root.findAllByType("AnimatedView");
+			expect(wrappers).toHaveLength(2);
+			expect(local.isScreenReady.get()).toBe(false);
+			expect(wrappers[0].props.style[1]).toEqual({
+				opacity: 0,
+				transform: [{ translateY: 0 }],
+			});
+			expect(wrappers[0].props.animatedProps.pointerEvents).toBe("box-none");
+			expect(wrappers[1].props.style[1]).toEqual({
+				opacity: 1,
+				transform: [{ translateY: 0 }],
+			});
+			expect(wrappers[1].props.animatedProps.pointerEvents).toBe("none");
+
+			const parent = getMotionStore("builder-parent").state;
+			parent.pendingLifecycleStartBlockCount.set(0);
+			parent.animationProgress.set(0.01);
+			act(() => {
+				renderer!.update(
+					<BuilderProvider routeKey="builder-parent">
+						<BuilderProvider routeKey="builder-child">
+							<LocalProbe />
+						</BuilderProvider>
+					</BuilderProvider>,
+				);
+			});
+
+			const readyWrappers = renderer!.root.findAllByType("AnimatedView");
+			expect(local.isScreenReady.get()).toBe(true);
+			expect(readyWrappers[0].props.style[1]).toEqual({
+				opacity: 1,
+				transform: [{ translateY: 0 }],
+			});
+			expect(readyWrappers[0].props.animatedProps.pointerEvents).toBe("box-none");
+			expect(readyWrappers[1].props.animatedProps.pointerEvents).toBe("box-none");
+
+			parent.closing.set(1);
+			parent.animationProgress.set(0);
+			act(() => {
+				renderer!.update(
+					<BuilderProvider routeKey="builder-parent">
+						<BuilderProvider routeKey="builder-child">
+							<LocalProbe />
+						</BuilderProvider>
+					</BuilderProvider>,
+				);
+			});
+
+			const closedWrappers = renderer!.root.findAllByType("AnimatedView");
+			expect(closedWrappers[0].props.style[1]).toEqual({
+				opacity: 0,
+				transform: [{ translateY: 0 }],
+			});
+			expect(closedWrappers[0].props.animatedProps.pointerEvents).toBe("none");
+			expect(closedWrappers[1].props.style[1]).toEqual({
+				opacity: 1,
+				transform: [{ translateY: 0 }],
+			});
+			expect(closedWrappers[1].props.animatedProps.pointerEvents).toBe("none");
+		} finally {
+			(Platform as { OS: string }).OS = originalOS;
+		}
 	});
 
 	it("keeps values on rerender and releases the registered state on unmount", () => {

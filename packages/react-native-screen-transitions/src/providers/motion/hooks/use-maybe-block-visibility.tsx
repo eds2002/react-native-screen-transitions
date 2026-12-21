@@ -1,4 +1,4 @@
-import { useWindowDimensions } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 import {
 	type SharedValue,
 	useAnimatedProps,
@@ -33,6 +33,9 @@ export const useMaybeBlockVisibility = ({
 	isFloatingOverlay,
 }: Params) => {
 	const { height } = useWindowDimensions();
+	// On Android Fabric, an initial offscreen translateY/pointerEvents gate can
+	// survive mount on BlankStack screens even after the UI reaction clears the gate.
+	const isAndroid = Platform?.OS === "android";
 	const {
 		animationProgress,
 		entering,
@@ -121,12 +124,18 @@ export const useMaybeBlockVisibility = ({
 			closing: closing.get(),
 			animationProgress: animationProgress.get(),
 		});
+		const ancestorReady = ancestorIsScreenReady?.get() ?? true;
+		const isUnready = !isScreenReady.get() && ancestorReady;
 		// Only the first unready ancestor applies the offset, including after close.
 		// Measurements can therefore use !isScreenReady to correct that one offset.
-		const appliesOffset =
-			!isScreenReady.get() && (ancestorIsScreenReady?.get() ?? true);
+		// On Android Fabric, hide unready pushed screens with opacity: 0 instead of
+		// offscreen translateY parking so they never paint unshifted at (0,0) on
+		// mount and never get trapped off-screen.
+		const appliesOffset = !isAndroid && isUnready;
+		const shouldHideUnreadyOnAndroid = isAndroid && isUnready;
 
-		const opacity = shouldHideClosedScreen ? 0 : 1;
+		const opacity =
+			shouldHideClosedScreen || shouldHideUnreadyOnAndroid ? 0 : 1;
 		const translateY = appliesOffset ? offset : 0;
 
 		// Same object while unchanged: Reanimated only skips the native write
@@ -147,6 +156,19 @@ export const useMaybeBlockVisibility = ({
 
 	const animatedProps = useAnimatedProps(() => {
 		"worklet";
+		if (isAndroid) {
+			const shouldHideClosedScreen = hasCloseTransitionFinished({
+				closing: closing.get(),
+				animationProgress: animationProgress.get(),
+			});
+			const ancestorReady = ancestorIsScreenReady?.get() ?? true;
+			return {
+				pointerEvents:
+					ancestorReady && !shouldHideClosedScreen
+						? ("box-none" as const)
+						: ("none" as const),
+			};
+		}
 		return {
 			pointerEvents: isScreenReady.get()
 				? ("box-none" as const)

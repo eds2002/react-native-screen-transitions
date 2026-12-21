@@ -1,11 +1,16 @@
 import { createModuleMock } from "./helpers/mock-module";
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { Activity, useLayoutEffect } from "react";
+import { Platform } from "react-native";
 import { useInterpolatorState } from "../providers/orchestrator/helpers/use-interpolator-state";
 import { hydrateTransitionState } from "../providers/motion/animation/helpers/hydrate-transition-state";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { ScrollStore } from "../stores/scroll.store";
-import { useTransitionValues } from "../providers/motion/hooks/use-transition-values";
+import {
+	LifecycleTransitionRequestKind,
+	useTransitionValues,
+} from "../providers/motion/hooks/use-transition-values";
+import { getVisibilityBlockOffset } from "../utils/visibility-block-offset";
 
 // Capture native callbacks while running the real options and gesture hooks.
 function gesture() {
@@ -314,3 +319,72 @@ it("derives local readiness before the Motion store is registered", () => {
   act(() => {renderer!.update(tree());});
   expect(hydrateTransitionState(readerA,dimensions).route.params).toEqual({id:"photo-c"});
  });
+
+it.each(["ios", "android"] as const)(
+	"blocks unready and closed screen visibility appropriately on %s",
+	(os) => {
+		const originalOS = Platform.OS;
+		(Platform as { OS: string }).OS = os;
+		try {
+			act(() => {
+				renderer = create(tree());
+			});
+
+			local.state.actions.requestLifecycleTransition(
+				LifecycleTransitionRequestKind.Open,
+				1,
+			);
+			local.state.actions.blockLifecycleStart();
+			local.state.animationProgress.set(0);
+			act(() => {
+				renderer!.update(tree());
+			});
+
+			const wrapper = () => renderer!.root.findByType("AnimatedView");
+			expect(local.isScreenReady.get()).toBe(false);
+			if (os === "android") {
+				expect(wrapper().props.style[1]).toEqual({
+					opacity: 0,
+					transform: [{ translateY: 0 }],
+				});
+				expect(wrapper().props.animatedProps.pointerEvents).toBe("box-none");
+			} else {
+				expect(wrapper().props.style[1]).toEqual({
+					opacity: 1,
+					transform: [{ translateY: getVisibilityBlockOffset(844) }],
+				});
+				expect(wrapper().props.animatedProps.pointerEvents).toBe("none");
+			}
+
+			local.state.actions.unblockLifecycleStart();
+			local.state.animationProgress.set(0.01);
+			act(() => {
+				renderer!.update(tree());
+			});
+
+			expect(local.isScreenReady.get()).toBe(true);
+			expect(wrapper().props.style[1]).toEqual({
+				opacity: 1,
+				transform: [{ translateY: 0 }],
+			});
+			expect(wrapper().props.animatedProps.pointerEvents).toBe("box-none");
+
+			local.state.closing.set(1);
+			local.state.animationProgress.set(0);
+			act(() => {
+				renderer!.update(tree());
+			});
+
+			expect(local.isScreenReady.get()).toBe(false);
+			expect(wrapper().props.style[1]).toEqual({
+				opacity: 0,
+				transform: [
+					{ translateY: os === "android" ? 0 : getVisibilityBlockOffset(844) },
+				],
+			});
+			expect(wrapper().props.animatedProps.pointerEvents).toBe("none");
+		} finally {
+			(Platform as { OS: string }).OS = originalOS;
+		}
+	},
+);
